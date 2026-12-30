@@ -36,6 +36,9 @@ jobs:
           $source = Get-Content $clientFile.FullName -Raw
           $source = $source.Replace("net.fabricmc.fabric.api.client.event.lifecycle.v1.HudRenderCallback", "net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback")
           Set-Content -Path $clientFile.FullName -Value $source -NoNewline
+          $source = Get-Content $clientFile.FullName -Raw
+          $source = $source.Replace("HudManager.renderAll(context, tickDelta)", "HudManager.renderAll(context, tickDelta.getTickDelta(false))")
+          Set-Content -Path $clientFile.FullName -Value $source -NoNewline
 
       - name: Install launcher dependencies
         shell: pwsh
