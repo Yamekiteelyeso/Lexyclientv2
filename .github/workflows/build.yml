@@ -1,0 +1,95 @@
+name: Build Lexy Client v2
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: launcher/package-lock.json
+
+      - name: Extract launcher and mod sources
+        shell: pwsh
+        run: |
+          Expand-Archive -LiteralPath "launcher (1).zip" -DestinationPath launcher-src -Force
+          Expand-Archive -LiteralPath "mod (1).zip" -DestinationPath mod-src -Force
+
+      - name: Install launcher dependencies
+        shell: pwsh
+        run: |
+          $pkg = Get-ChildItem -Path launcher-src -Filter package.json -Recurse | Select-Object -First 1
+          if (-not $pkg) { throw "No se encontró package.json dentro de launcher (1).zip" }
+          $env:LEXy_PACKAGE_DIR = $pkg.DirectoryName
+          Set-Location $pkg.DirectoryName
+          npm install
+
+      - name: Build Windows launcher
+        shell: pwsh
+        run: |
+          $pkg = Get-ChildItem -Path launcher-src -Filter package.json -Recurse | Select-Object -First 1
+          Set-Location $pkg.DirectoryName
+          $scripts = (Get-Content package.json -Raw | ConvertFrom-Json).scripts
+          if ($scripts.'build:win') {
+            npm run build:win
+          } elseif ($scripts.dist) {
+            npm run dist -- --win
+          } elseif ($scripts.package) {
+            npm run package -- --win
+          } elseif ($scripts.build) {
+            npm run build
+          } else {
+            npx electron-builder --win
+          }
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Build Fabric mod JAR
+        shell: pwsh
+        run: |
+          $buildFile = Get-ChildItem -Path mod-src -Filter build.gradle -Recurse | Select-Object -First 1
+          if (-not $buildFile) { throw "No se encontró build.gradle dentro de mod (1).zip" }
+          Set-Location $buildFile.DirectoryName
+          gradle clean build --no-daemon
+
+      - name: Collect build outputs
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path output | Out-Null
+          $jar = Get-ChildItem -Path mod-src -Filter *.jar -Recurse | Where-Object { $_.FullName -match '\\build\\libs\\' -and $_.Name -notmatch 'sources|dev' } | Select-Object -First 1
+          if (-not $jar) { throw "No se generó el JAR del mod" }
+          Copy-Item $jar.FullName output/
+          $launcherDir = Get-ChildItem -Path launcher-src -Directory -Recurse | Where-Object { Test-Path (Join-Path $_.FullName 'package.json') } | Select-Object -First 1
+          $installer = Get-ChildItem -Path launcher-src -Include *.exe,*.msi -File -Recurse | Select-Object -First 1
+          if (-not $installer) { $installer = Get-ChildItem -Path $launcherDir.FullName -Include *.exe,*.msi -File -Recurse | Select-Object -First 1 }
+          if ($installer) { Copy-Item $installer.FullName output/ } else { Write-Host "AVISO: no se encontró instalador .exe/.msi; revisar salida del empaquetador." }
+          Get-ChildItem output
+
+      - name: Upload compiled files
+        uses: actions/upload-artifact@v4
+        with:
+          name: LexyClientV2-Build
+          path: output/*
+          if-no-files-found: error
