@@ -25,8 +25,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: npm
-          cache-dependency-path: launcher/package-lock.json
 
       - name: Extract launcher and mod sources
         shell: pwsh
@@ -39,7 +37,6 @@ jobs:
         run: |
           $pkg = Get-ChildItem -Path launcher-src -Filter package.json -Recurse | Select-Object -First 1
           if (-not $pkg) { throw "No se encontró package.json dentro de launcher (1).zip" }
-          $env:LEXy_PACKAGE_DIR = $pkg.DirectoryName
           Set-Location $pkg.DirectoryName
           npm install
 
@@ -81,9 +78,8 @@ jobs:
           $jar = Get-ChildItem -Path mod-src -Filter *.jar -Recurse | Where-Object { $_.FullName -match '\\build\\libs\\' -and $_.Name -notmatch 'sources|dev' } | Select-Object -First 1
           if (-not $jar) { throw "No se generó el JAR del mod" }
           Copy-Item $jar.FullName output/
-          $launcherDir = Get-ChildItem -Path launcher-src -Directory -Recurse | Where-Object { Test-Path (Join-Path $_.FullName 'package.json') } | Select-Object -First 1
-          $installer = Get-ChildItem -Path launcher-src -Include *.exe,*.msi -File -Recurse | Select-Object -First 1
-          if (-not $installer) { $installer = Get-ChildItem -Path $launcherDir.FullName -Include *.exe,*.msi -File -Recurse | Select-Object -First 1 }
+          $pkg = Get-ChildItem -Path launcher-src -Filter package.json -Recurse | Select-Object -First 1
+          $installer = Get-ChildItem -Path $pkg.DirectoryName -Include *.exe,*.msi -File -Recurse | Select-Object -First 1
           if ($installer) { Copy-Item $installer.FullName output/ } else { Write-Host "AVISO: no se encontró instalador .exe/.msi; revisar salida del empaquetador." }
           Get-ChildItem output
 
