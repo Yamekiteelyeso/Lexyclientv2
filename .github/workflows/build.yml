@@ -31,6 +31,11 @@ jobs:
         run: |
           Expand-Archive -LiteralPath "launcher (1).zip" -DestinationPath launcher-src -Force
           Expand-Archive -LiteralPath "mod (1).zip" -DestinationPath mod-src -Force
+          $clientFile = Get-ChildItem -Path mod-src -Filter LexyModClient.java -Recurse | Select-Object -First 1
+          if (-not $clientFile) { throw "No se encontró LexyModClient.java" }
+          $source = Get-Content $clientFile.FullName -Raw
+          $source = $source.Replace("net.fabricmc.fabric.api.client.event.lifecycle.v1.HudRenderCallback", "net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback")
+          Set-Content -Path $clientFile.FullName -Value $source -NoNewline
 
       - name: Install launcher dependencies
         shell: pwsh
